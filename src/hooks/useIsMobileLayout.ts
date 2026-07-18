@@ -1,0 +1,32 @@
+import { useEffect, useState } from "react"
+
+const MOBILE_LAYOUT_QUERY = "(max-width: 1023px)"
+
+export function useIsMobileLayout(): boolean {
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return false
+    }
+    return window.matchMedia(MOBILE_LAYOUT_QUERY).matches
+  })
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return
+    }
+
+    const media = window.matchMedia(MOBILE_LAYOUT_QUERY)
+    const onChange = () => setIsMobile(media.matches)
+
+    onChange()
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", onChange)
+      return () => media.removeEventListener("change", onChange)
+    }
+
+    media.addListener(onChange)
+    return () => media.removeListener(onChange)
+  }, [])
+
+  return isMobile
+}

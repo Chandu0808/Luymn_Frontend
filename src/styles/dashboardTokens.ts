@@ -1,0 +1,36 @@
+export const dashboardTokens = {
+  colors: {
+    sidebarBg: "rgba(255, 255, 255, 0.38)",
+    sidebarBorder: "rgba(255, 255, 255, 0.52)",
+    navActiveBg: "rgba(219, 234, 254, 0.85)",
+    navActiveText: "#2563EB",
+    navText: "#6B7280",
+    navTextHover: "#374151",
+    heading: "#111827",
+    headingAccent: "#2563EB",
+    subtitle: "#6B7280",
+    cardBg: "rgba(255, 255, 255, 0.88)",
+    cardBorder: "rgba(255, 255, 255, 0.9)",
+    tabActive: "#111827",
+    tabInactive: "#9CA3AF",
+    tabUnderline: "#111827",
+    liveGreen: "#22C55E",
+    energyOrange: "#F97316",
+    carbonGreen: "#16A34A",
+    spaceBlue: "#334155",
+    alertDot: "#EF4444",
+    divider: "#F3F4F6",
+  },
+  layout: {
+    sidebarWidth: 240,
+    sidebarCollapsedWidth: 72,
+    contentMaxWidth: 1280,
+    contentPadding: 32,
+  },
+  card: {
+    borderRadius: 16,
+    padding: 20,
+    shadow:
+      "0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06)",
+  },
+} as const
