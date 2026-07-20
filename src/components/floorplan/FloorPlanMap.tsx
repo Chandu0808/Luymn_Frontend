@@ -59,6 +59,18 @@ function boundaryFromAreas(areas: FloorPlanArea[]): FloorPlanBoundary | null {
   return { xLeft, xRight, yTop, yBottom }
 }
 
+function mergeBoundaries(bounds: FloorPlanBoundary[]): FloorPlanBoundary | null {
+  const valid = bounds.filter(isValidBoundary)
+  if (valid.length === 0) return null
+
+  return {
+    xLeft: Math.min(...valid.map((b) => b.xLeft)),
+    xRight: Math.max(...valid.map((b) => b.xRight)),
+    yTop: Math.min(...valid.map((b) => b.yTop)),
+    yBottom: Math.max(...valid.map((b) => b.yBottom)),
+  }
+}
+
 function getAreaLightStatus(area: FloorPlanArea): "on" | "off" | null {
   return normalizeLightStatus(area.lightStatus, area.lightLevel)
 }
@@ -325,6 +337,7 @@ export function FloorPlanMap({
   const [userZoom, setUserZoom] = useState(1)
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null)
   const [pdfPageSize, setPdfPageSize] = useState<{ width: number; height: number } | null>(null)
+  const [rasterPageSize, setRasterPageSize] = useState<{ width: number; height: number } | null>(null)
   const [isLoadingBackground, setIsLoadingBackground] = useState(false)
 
   const minUserZoom = 0.25
@@ -334,24 +347,54 @@ export function FloorPlanMap({
 
   const sourceUrl = getFloorPlanImageUrl(imagePath)
   const isPdf = imagePath?.toLowerCase().endsWith(".pdf") ?? false
+  const mediaPageSize = pdfPageSize ?? rasterPageSize
 
+  // Prefer the uploaded media page as the canvas. Area/stored bounds alone can
+  // collapse a full landscape PDF into a tall strip when only a few rooms exist.
   const effectiveBoundary = useMemo(() => {
-    if (isValidBoundary(boundary)) return boundary
+    const candidates: FloorPlanBoundary[] = []
 
-    if (pdfPageSize) {
-      return {
+    if (mediaPageSize && mediaPageSize.width > 0 && mediaPageSize.height > 0) {
+      candidates.push({
         xLeft: 0,
-        xRight: pdfPageSize.width,
+        xRight: mediaPageSize.width,
         yTop: 0,
-        yBottom: pdfPageSize.height,
-      }
+        yBottom: mediaPageSize.height,
+      })
+    }
+
+    if (isValidBoundary(boundary)) {
+      candidates.push(boundary)
     }
 
     const fromAreas = boundaryFromAreas(areas)
-    if (fromAreas) return fromAreas
+    if (fromAreas) {
+      candidates.push(fromAreas)
+    }
+
+    const merged = mergeBoundaries(candidates)
+    if (merged) return merged
 
     return { xLeft: 0, xRight: 1000, yTop: 0, yBottom: 1000 }
-  }, [boundary, areas, pdfPageSize])
+  }, [boundary, areas, mediaPageSize])
+
+  const backgroundRect = useMemo(() => {
+    if (mediaPageSize && mediaPageSize.width > 0 && mediaPageSize.height > 0) {
+      return {
+        x: 0,
+        y: 0,
+        width: mediaPageSize.width,
+        height: mediaPageSize.height,
+      }
+    }
+
+    return {
+      x: effectiveBoundary.xLeft,
+      y: effectiveBoundary.yTop,
+      width: Math.max(effectiveBoundary.xRight - effectiveBoundary.xLeft, 1),
+      height: Math.max(effectiveBoundary.yBottom - effectiveBoundary.yTop, 1),
+    }
+  }, [mediaPageSize, effectiveBoundary])
 
   const viewWidth = Math.max(effectiveBoundary.xRight - effectiveBoundary.xLeft, 1)
   const viewHeight = Math.max(effectiveBoundary.yBottom - effectiveBoundary.yTop, 1)
@@ -387,7 +430,7 @@ export function FloorPlanMap({
   }, [layoutAspectRatio, minFitScale, viewportPadding])
 
   const scheduleAutoFit = useCallback(() => {
-    const fitKey = `${imagePath ?? ""}:${viewWidth}x${viewHeight}:${pdfPageSize?.width ?? 0}x${pdfPageSize?.height ?? 0}`
+    const fitKey = `${imagePath ?? ""}:${viewWidth}x${viewHeight}:${mediaPageSize?.width ?? 0}x${mediaPageSize?.height ?? 0}`
     if (lastAutoFitKeyRef.current === fitKey) return
 
     const viewport = viewportRef.current
@@ -396,7 +439,7 @@ export function FloorPlanMap({
     lastAutoFitKeyRef.current = fitKey
     userAdjustedZoomRef.current = false
     fitToView()
-  }, [fitToView, imagePath, pdfPageSize, viewWidth, viewHeight])
+  }, [fitToView, imagePath, mediaPageSize, viewWidth, viewHeight])
 
   useEffect(() => {
     lastAutoFitKeyRef.current = null
@@ -512,6 +555,8 @@ export function FloorPlanMap({
   useEffect(() => {
     if (!sourceUrl) {
       setBackgroundUrl(null)
+      setPdfPageSize(null)
+      setRasterPageSize(null)
       return
     }
 
@@ -520,6 +565,7 @@ export function FloorPlanMap({
     async function loadBackground() {
       setIsLoadingBackground(true)
       setPdfPageSize(null)
+      setRasterPageSize(null)
       try {
         if (isPdf && sourceUrl) {
           const rendered = await renderPdfToDataUrl(sourceUrl, 2)
@@ -527,8 +573,22 @@ export function FloorPlanMap({
             setBackgroundUrl(rendered.dataUrl)
             setPdfPageSize({ width: rendered.width, height: rendered.height })
           }
-        } else if (!cancelled) {
+        } else if (!cancelled && sourceUrl) {
           setBackgroundUrl(sourceUrl)
+          await new Promise<void>((resolve) => {
+            const img = new Image()
+            img.onload = () => {
+              if (!cancelled && img.naturalWidth > 0 && img.naturalHeight > 0) {
+                setRasterPageSize({
+                  width: img.naturalWidth,
+                  height: img.naturalHeight,
+                })
+              }
+              resolve()
+            }
+            img.onerror = () => resolve()
+            img.src = sourceUrl
+          })
         }
       } catch {
         if (!cancelled) setBackgroundUrl(isPdf ? null : sourceUrl)
@@ -631,11 +691,11 @@ export function FloorPlanMap({
               {backgroundUrl ? (
                 <image
                   href={backgroundUrl}
-                  x={effectiveBoundary.xLeft}
-                  y={effectiveBoundary.yTop}
-                  width={viewWidth}
-                  height={viewHeight}
-                  preserveAspectRatio="none"
+                  x={backgroundRect.x}
+                  y={backgroundRect.y}
+                  width={backgroundRect.width}
+                  height={backgroundRect.height}
+                  preserveAspectRatio="xMidYMid meet"
                 />
               ) : (
                 <rect

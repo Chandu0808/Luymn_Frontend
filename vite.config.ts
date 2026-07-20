@@ -8,6 +8,7 @@ const API_TARGET = 'http://127.0.0.1:8000'
 const SPA_EXACT_ROUTES = new Set([
   '/login',
   '/login-1',
+  '/change-password',
   '/dashboard',
   '/dashboard/energy',
   '/dashboard/space-utilisation',
@@ -21,8 +22,10 @@ const SPA_EXACT_ROUTES = new Set([
   '/quick-controls/new',
   '/quick-controls/edit',
   '/activity-report',
+  '/workspace',
   '/settings',
   '/settings/floor/new',
+  '/maintenance',
 ])
 
 function requestPath(url: string | undefined): string {
@@ -36,7 +39,8 @@ function isSpaNavigationPath(path: string): boolean {
   if (path === '/schedules' || path.startsWith('/schedules/')) return true
   if (path === '/quick-controls' || path.startsWith('/quick-controls/')) return true
   if (path === '/activity-report' || path.startsWith('/activity-report/')) return true
-  if (path === '/help' || path === '/help/') return true
+  if (path === '/help' || path.startsWith('/help/')) return true
+  if (path === '/workspace' || path.startsWith('/workspace/')) return true
   return false
 }
 
